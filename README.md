@@ -10,3 +10,5 @@ A specialized utility designed to streamline the dataset curation pipeline for c
 ## Project Structure
 - `app.py`: Core logic for parsing, filtering, and correcting annotation files.
 - `gui.py`: A modern user-friendly desktop interface to upload and inspect dataset metrics easily.
+
+![Annotation Tool UI](images/annotation_ui.png)
