@@ -1,70 +1,56 @@
 # AI Image Annotation Review & Dataset Preparation Tool
 
-A local Windows desktop application for reviewing YOLO detection annotations, checking image and label coverage, and exporting valid and problem files into separate folders. The interface uses CustomTkinter and Pillow. Dataset scanning and clean export run in background threads so the window remains responsive.
+A Windows desktop application for reviewing YOLO detection datasets. It scans image and label folders, validates annotation files, previews bounding boxes, lists dataset issues, and can copy files into separate valid and issue folders. The application is built with Python and CustomTkinter.
 
 ## Features
 
-### Dashboard
+### Dashboard and dataset selection
 
-- Shows total images, total annotation rows, valid dataset items, issue count, and class count after a scan.
-- Displays overall dataset validity as valid items divided by all scanned items.
-- Shows scan progress and whether validation is waiting, running, complete, or failed.
-- Uses a light blue and white theme with Lucide icons.
-- Resizes the main content into a 70/30 left and right column layout.
+- Select an image folder and its matching YOLO label folder independently.
+- Scan images recursively in common formats: JPG, JPEG, PNG, BMP, WEBP, TIF, and TIFF.
+- Match image and label files using relative paths, with unique filename stems as a fallback.
+- Show image, annotation, valid item, issue, and class totals after validation.
+- Run scanning in a background thread and show progress in the dashboard.
 
-### Dataset selection and scanning
+The dashboard is a single page with an image preview and annotation issue table on the left, and validation and dataset information panels on the right.
 
-- Select an image folder and a matching label folder independently.
-- Supports a dataset containing `images/` and `labels/` folders. If the selected folder does not contain both, the application asks for the label folder.
-- Scans image files recursively. Supported formats are JPG, JPEG, PNG, BMP, WEBP, TIF, and TIFF.
-- Matches images and labels by relative path first, then by filename stem when each stem is unique.
-- Detects missing labels, labels without matching images, corrupted images, and empty label files.
-- Reads class names from `data.yaml`. If that configuration does not provide names, it can read one class name per line from `classes.txt` in the label or image folder, or one level above either folder.
-- Excludes `classes.txt` from YOLO label-file counts.
+### Class names
+
+Class names can be read from YOLO `data.yaml` or from a `classes.txt` file with one class name per line. The scanner checks the selected dataset folder and nearby image and label folders for these files. `classes.txt` is not counted as a YOLO annotation file.
 
 ### YOLO annotation validation
 
-Validates detection labels in the format:
+The validator checks detection labels in this format:
 
 ```text
 class_id x_center y_center width height
 ```
 
-The validator checks column count, numeric values, integer and non-negative class IDs, configured class ranges, normalized coordinates, positive box dimensions, image boundaries, and duplicate annotations. Issues include the affected image or label, line number where available, issue type, details, and suggested action.
+It reports malformed column counts, non-numeric values, negative or non-integer class IDs, unknown configured classes, out-of-range normalized values, invalid box sizes, boxes outside image boundaries, and duplicate annotations. Each issue includes available file, line, detail, and suggested action information.
 
-Empty label files are reported as issues. For the dashboard's dataset-quality score, an empty label, a missing label, a corrupted image, or an image with invalid annotations makes that dataset item invalid.
+Empty label files are reported as `empty_label` issues. They may represent intentional negative images, so review them according to the dataset's labeling rules.
 
-### Image preview
+### Image preview and issue review
 
-- Shows the current image and its YOLO bounding boxes.
-- Displays class names on the boxes. Class IDs remain available in the image information panel.
-- Includes previous and next image controls, zoom in and out, and fit-to-window.
-- Drag the image to pan after zooming. Hold Ctrl and use the mouse wheel to zoom.
-- Shows image filename, dimensions, box count, and classes.
-- Selecting **View** for an issue opens its associated image and highlights the relevant annotation line when available.
+- Preview the selected image with YOLO bounding boxes and class names.
+- Navigate images with Previous and Next controls.
+- Zoom in, zoom out, or fit the image to the preview.
+- Drag to pan after zooming; Ctrl + mouse wheel also changes zoom.
+- View image dimensions, file name, box count, and detected class information.
+- Use an issue's **View** action to navigate to its related image and highlight the relevant annotation when possible.
+- The Annotation Issues table shows three issues per page and provides icon controls to move between pages. It displays image filenames as text, without thumbnails.
 
-### Annotation Issues
+### Understanding dashboard counts
 
-- Lists up to three issues per page with severity and a **View** action.
-- Uses previous and next icon buttons to navigate pages.
-- Shows the image filename as text. It does not show image thumbnails in the table.
+- **Total Images** is the number of supported image files found.
+- **Total Annotations** is the number of valid and invalid YOLO annotation rows. Empty or missing label files do not add annotation rows.
+- **Valid Items** and **Invalid Items** count dataset entries, rather than individual issue records. An image with one or more problems counts as one invalid item; an unmatched label file is an additional invalid item.
+- **Issues Found** counts individual issue records and can be larger than the number of invalid items.
+- The validation percentage is based on valid items divided by all dataset items. An empty or missing label can therefore make the dataset percentage less than 100% even when there are no invalid annotation rows.
 
-### Validation results and counts
+### Clean Dataset
 
-- **Total Images** counts scanned image files.
-- **Total Annotations** counts valid and invalid annotation rows.
-- **Valid Items** and **Invalid Items** count image and label dataset entries. An image with multiple issues is counted as one invalid item. Label files without a matching image are counted as additional invalid items.
-- **Issues Found** counts individual issue records. It can be larger than Invalid Items when one item has multiple issues.
-- The validation ring shows `valid items / total items`. For example, five invalid items among 500 images produce 495 valid items and 99% dataset validity.
-
-### Clean Dataset export
-
-1. Run validation.
-2. Click **Clean Dataset**.
-3. Select an empty output folder outside the original image and label folders.
-4. Confirm the export.
-
-The application creates this structure:
+After validation, select **Clean Dataset**, choose a separate empty output folder, and confirm the export. The app copies source files into this structure:
 
 ```text
 output/
@@ -76,11 +62,11 @@ output/
     └── labels/
 ```
 
-Valid image and label pairs go under `valid/`. Items with missing or empty labels, corrupted images, or annotation issues go under `issues/`. Labels without a matching image are copied under `issues/labels/`. Source files are read and copied without modification. After a successful export, the dashboard clears the loaded dataset state.
+Image and label files associated with issues, including missing or empty labels and corrupted images, go into the `issues` folders. Unmatched label files are copied to `issues/labels/`. The operation does not modify source files. The chosen output must be outside the source folders and empty. After a successful export, the dashboard clears its loaded dataset state.
 
-### Report export helper
+### Report generation
 
-CSV, JSON, and TXT report generation is available through the Python report helper in `core/report_generator.py`. The **Generate Report** button is currently absent from the dashboard.
+CSV, JSON, and TXT report export is available through `core/report_generator.py`. The current dashboard does not include a Generate Report button.
 
 Example:
 
@@ -88,129 +74,112 @@ Example:
 from core.dataset_scanner import read_class_names, scan_dataset
 from core.report_generator import export_report
 
-names = read_class_names(
+class_names = read_class_names(
     "dataset/data.yaml",
     classes_file="dataset/labels/classes.txt",
 )
 result = scan_dataset(
     "dataset/images",
     "dataset/labels",
-    class_names=names,
+    class_names=class_names,
 )
 export_report(result, "output/validation_report.json")
 ```
 
-Choose a `.csv`, `.json`, or `.txt` output extension to select the report format.
-
-### Python compatibility helpers
-
-`app.py` keeps the small compatibility API for existing scripts:
-
-- `check_yolo_annotation(file_path)` returns whether the label has errors, error messages, and lines that pass validation.
-- `validate_yolo_annotation(file_path, class_names=None, image_size=None, image_filename=None)` returns detailed YOLO validation data.
-- `scan_dataset(image_dir, label_dir, class_names=None)` scans a dataset and returns image, annotation, issue, and dataset-quality results.
-- `clean_dataset(labels_dir, output_dir)` creates a separate label copy using the original cleaner behavior.
-- `export_report(report, path, fmt=None, cleaning_summary=None)` writes a CSV, JSON, or TXT report.
-
-The GUI's **Clean Dataset** action uses `split_dataset_by_issues(...)` from `core/dataset_cleaner.py` to export image and label files into `valid/` and `issues/` folders.
+Use a `.csv`, `.json`, or `.txt` file extension to select the output format.
 
 ## Requirements
 
 - Windows 10 or 11
 - Python 3.10 or newer
-- Packages listed in `requirements.txt`
+- Dependencies listed in `requirements.txt`
 
-## Install and run on Windows
+## Install and run
 
-### 1. Clone the repository
-
-```bash
-git clone https://github.com/htetwadyaung/ai-image-annotation-tool.git
-cd ai-image-annotation-tool
-```
-
-### 2. Create and activate a virtual environment
-
-Open PowerShell in the project folder and run:
+Open PowerShell in the project folder:
 
 ```powershell
 python -m venv .venv
 .venv\Scripts\Activate.ps1
+python -m pip install -r requirements.txt
+python app.py
 ```
 
-If PowerShell blocks activation, use Command Prompt:
+If PowerShell blocks virtual environment activation, use Command Prompt:
 
 ```bat
 .venv\Scripts\activate.bat
 ```
 
-### 3. Install dependencies and run the application
-
-```powershell
-python -m pip install -r requirements.txt
-python app.py
-```
+`app.py` is the application entry point and starts the dashboard.
 
 ## Project structure
 
 ```text
-AI-Image-Annotation-Tool/
+ai-image-annotation-tool/
 ├── app.py
 ├── main_dashboard.py
 ├── requirements.txt
 ├── README.md
+├── annotation_tool.log       Runtime log file
+├── assets/
+│   └── icons/                 Lucide SVG and PNG icon assets
 ├── core/
 │   ├── dataset_scanner.py
 │   ├── yolo_validator.py
 │   ├── dataset_cleaner.py
 │   └── report_generator.py
-├── assets/
-│   └── icons/
-├── tests/
-├── test_dataset_image/        Optional local test images
-├── test_dataset_txt/          Optional local YOLO labels
-└── best.pt                    Existing model, not loaded by the app
+└── tests/
+    ├── test_validator.py
+    └── test_scanner_cleaner_reports.py
 ```
 
-## Run tests
+## Python API
+
+`app.py` exposes compatibility helpers for scripts:
+
+```python
+from app import (
+    check_yolo_annotation,
+    clean_dataset,
+    export_report,
+    scan_dataset,
+    validate_yolo_annotation,
+)
+```
+
+- `check_yolo_annotation(file_path)` returns whether errors were found, error messages, and valid source lines.
+- `validate_yolo_annotation(file_path, class_names=None, image_size=None, image_filename=None)` returns annotation and issue details.
+- `scan_dataset(image_dir, label_dir, class_names=None)` scans and summarizes an image and label dataset.
+- `clean_dataset(labels_dir, output_dir)` writes a separate label copy and returns a cleaning summary.
+- `export_report(report, path, fmt=None, cleaning_summary=None)` exports CSV, JSON, or TXT data.
+
+The GUI's **Clean Dataset** action uses `split_dataset_by_issues(...)` from `core/dataset_cleaner.py` to copy image and label files into valid and issue folders.
+
+## Tests
+
+Run the test suite from the project folder:
 
 ```powershell
 pytest -v
 ```
 
-The tests cover YOLO validation, image and label scanning, missing and corrupted files, safe dataset export, class-name loading, and CSV, JSON, and TXT reports. Tests use temporary datasets.
-
-## Project files
-
-```text
-app.py                         Application and compatibility entry point
-main_dashboard.py              CustomTkinter dashboard
-core/dataset_scanner.py        Recursive scan, matching, class names, dataset statistics
-core/yolo_validator.py         YOLO detection annotation validation
-core/dataset_cleaner.py        Safe label cleaning and valid/issues dataset export
-core/report_generator.py       CSV, JSON, and TXT report generation
-assets/icons/                  Lucide SVG and PNG assets
-tests/                         Automated tests
-best.pt                        Existing model file, preserved and unused
-```
+The tests use temporary datasets to check annotation validation, image and label matching, missing and corrupted files, safe cleaning, class-name loading, and CSV, JSON, and TXT report output.
 
 ## Current limitations
 
-- Report generation is implemented in Python but does not currently have a dashboard button.
-- The clean export copies images and label files. It does not copy `data.yaml` or `classes.txt` into the output folders.
-- Dataset validity treats empty labels as invalid for this application's dataset-quality score. This is appropriate when every image is expected to have annotation content. For a dataset that intentionally uses negative images, review those empty-label issues before treating them as annotation errors.
+- Report generation is implemented as a Python helper but is not available from the dashboard UI.
+- The clean dataset export copies images and labels; it does not copy `data.yaml` or `classes.txt` into the output folders.
+- Empty labels are included in the issue set and make their associated image an invalid dataset item. Review these cases if the dataset intentionally contains negative images.
+- The current project folder does not include a `best.pt` model file, and the application does not run model inference.
 
-## Technologies used
+## Technologies
 
 - Python
 - CustomTkinter
-- Pillow (PIL)
-- YOLO detection annotation format
-- YAML class configuration
-- Python threading
+- Pillow
+- PyYAML
+- YOLO detection label format
+- Python threading and queues
 - Pytest
-- Lucide icons
-
-## Project purpose
-
-This project brings YOLO dataset scanning, annotation validation, image visualization, issue review, and safe dataset export together in one local desktop application.
+- Lucide icon assets
