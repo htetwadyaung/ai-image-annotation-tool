@@ -2,7 +2,9 @@
 
 A Windows desktop application for reviewing YOLO detection datasets. It scans image and label folders, validates annotation files, previews bounding boxes, lists dataset issues, and can copy files into separate valid and issue folders. The application is built with Python and CustomTkinter.
 
-## Features
+## Application Screenshot
+
+![Application UI](images/app-ui.png)
 
 ### Dashboard and dataset selection
 
